@@ -1,6 +1,7 @@
 from rest_framework import generics, mixins, viewsets
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
 
 from .models import User
 from .permissions import IsAdminRole
