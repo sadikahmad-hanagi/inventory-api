@@ -235,3 +235,76 @@ can be bypassed by bulk updates and direct SQL.
 Python SKU normalization removes surrounding whitespace,
 while PostgreSQL's Trim-based constraint primarily checks
 ordinary spaces.
+
+## REST API
+
+The application exposes versioned REST endpoints under `/api/v1/` using Django REST Framework.
+
+### Master Data Endpoints
+
+| Endpoint | Supported Methods |
+|---|---|
+| `/api/v1/categories/` | GET, POST |
+| `/api/v1/categories/{id}/` | GET, PUT, PATCH, DELETE |
+| `/api/v1/suppliers/` | GET, POST |
+| `/api/v1/suppliers/{id}/` | GET, PUT, PATCH, DELETE |
+| `/api/v1/products/` | GET, POST |
+| `/api/v1/products/{id}/` | GET, PUT, PATCH |
+| `/api/v1/warehouses/` | GET, POST |
+| `/api/v1/warehouses/{id}/` | GET, PUT, PATCH, DELETE |
+
+### User Management Endpoints
+
+| Endpoint | Supported Methods |
+|---|---|
+| `/api/v1/users/` | GET, POST |
+| `/api/v1/users/{id}/` | GET, PUT, PATCH |
+| `/api/v1/auth/me/` | GET |
+
+### Role-Based Access Control
+
+- ADMIN: Read and manage master data and user accounts.
+- STAFF: Read master data and retrieve their own account information.
+- Anonymous users: No access to business endpoints.
+- Both authenticated roles can access the current-user endpoint.
+- Application roles are independent of Django framework privileges.
+
+### Validation and Data Integrity
+
+- Product SKUs are normalized and checked for uniqueness.
+- Monetary values must be non-negative.
+- Selling prices cannot be lower than unit costs.
+- Foreign key relationships are validated.
+- Protected deletions return HTTP 409 Conflict.
+- Products and users are deactivated rather than deleted.
+- Passwords are validated and securely hashed using Django's authentication mechanisms.
+- Administrators cannot demote or deactivate themselves.
+- Ordinary application administrators cannot modify Django superuser accounts.
+
+PostgreSQL constraints provide the final guarantee of database integrity.
+
+### Searching, Filtering and Pagination
+
+List endpoints use standard page-number pagination with 20 records per page.
+
+Example product queries:
+
+- `/api/v1/products/?search=laptop`
+- `/api/v1/products/?category=1`
+- `/api/v1/products/?supplier=1`
+- `/api/v1/products/?is_active=true`
+- `/api/v1/products/?ordering=-selling_price`
+- `/api/v1/products/?page=2`
+
+### Authentication
+
+Session and basic authentication are currently available for local development. JWT authentication is introduced in Stage 3.
+
+### API Testing
+
+The project uses pytest, pytest-django and DRF APIClient to test API behavior, business validation, access control, password handling and database integrity.
+
+Run the automated test suite:
+
+
+pytest -q
