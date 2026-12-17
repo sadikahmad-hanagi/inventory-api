@@ -296,9 +296,117 @@ Example product queries:
 - `/api/v1/products/?ordering=-selling_price`
 - `/api/v1/products/?page=2`
 
-### Authentication
+## Authentication and Account Security
 
-Session and basic authentication are currently available for local development. JWT authentication is introduced in Stage 3.
+The REST API uses JWT authentication through `djangorestframework-simplejwt`. Django Admin continues to use Django's standard session authentication.
+
+### Authentication Endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/api/v1/auth/token/` | Obtain access and refresh tokens |
+| POST | `/api/v1/auth/token/refresh/` | Refresh and rotate tokens |
+| POST | `/api/v1/auth/logout/` | Blacklist a refresh token |
+| GET | `/api/v1/auth/me/` | Retrieve the authenticated user |
+| POST | `/api/v1/auth/change-password/` | Change the current user's password |
+
+### Login
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/auth/token/ \
+  -H "Content-Type: application/json" \
+  -d '{"username":"your_username","password":"your_password"}'
+```
+
+The response contains an access token and a refresh token.
+
+### Authenticated Requests
+
+```bash
+curl http://127.0.0.1:8000/api/v1/products/ \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN"
+```
+
+### Refresh Tokens
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/auth/token/refresh/ \
+  -H "Content-Type: application/json" \
+  -d '{"refresh":"YOUR_REFRESH_TOKEN"}'
+```
+
+Refresh rotation returns a replacement refresh token and blacklists the previous token. Clients must retain the latest refresh token.
+
+### Logout
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/auth/logout/ \
+  -H "Content-Type: application/json" \
+  -d '{"refresh":"YOUR_REFRESH_TOKEN"}'
+```
+
+Logout blacklists the submitted refresh token. Previously issued access tokens remain valid until expiration unless another account security check rejects them.
+
+### Change Password
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/auth/change-password/ \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"current_password":"old_password","new_password":"new_password"}'
+```
+
+The current password is verified, and the new password is validated and securely hashed using Django.
+
+Clients must log in again after a successful password change.
+
+### Security Configuration
+
+- Access token lifetime: five minutes.
+- Refresh token lifetime: one day, renewed through rotation.
+- Refresh token rotation and blacklisting enabled.
+- Password-change token revocation enabled.
+- Login throttling: ten requests per minute per identified anonymous client.
+- Authorization uses the current database user's role.
+- Inactive accounts cannot authenticate.
+
+### HTTP Status Codes
+
+| Status | Meaning |
+|---|---|
+| 400 | Invalid request data |
+| 401 | Missing or invalid authentication |
+| 403 | Insufficient permissions |
+| 429 | Request rate exceeded |
+
+### Known Security Limitations
+
+- Logout does not immediately revoke previously issued access tokens.
+- Simple JWT 5.5.1 may accept an otherwise valid refresh token issued before a password change, but the resulting access token cannot authenticate.
+- DRF throttling provides basic request-rate control, not comprehensive brute-force or DDoS protection.
+- HTTPS is required for secure token transmission in production.
+
+Expired outstanding and blacklisted token records can be removed periodically using:
+
+```bash
+python manage.py flushexpiredtokens
+```
+
+### Testing
+
+Authentication and security behavior are tested using pytest and DRF APIClient with actual JWTs.
+
+Run authentication tests:
+
+```bash
+pytest -q accounts/test_auth.py
+```
+
+Run the complete regression suite:
+
+```bash
+pytest -q
+```
 
 ### API Testing
 
