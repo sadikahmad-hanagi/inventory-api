@@ -24,7 +24,7 @@ class SupplierViewSet(ProtectedDeleteMixin, viewsets.ModelViewSet):
     serializer_class = SupplierSerializer
     permission_classes = [IsAdminOrReadOnly]
     search_fields = ["name"]
-    ordering_fileds = ["name"]
+    ordering_fields = ["name"]
 
 
 class ProductViewSet(

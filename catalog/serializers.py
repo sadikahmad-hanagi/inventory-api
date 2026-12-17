@@ -61,6 +61,11 @@ class ProductSerializer(serializers.ModelSerializer):
     def validate_sku(self, value):
         value = value.strip().upper()
 
+        if len(value) > 50:
+            raise serializers.ValidationError(
+                "SKU cannot exceed 50 characters after normalization."
+            )
+
         products = Product.objects.filter(sku=value)
 
         if self.instance is not None:
