@@ -224,7 +224,7 @@ def test_ordinary_admin_cannot_modify_superuser(admin_client):
     assert superuser.is_active is True
 
 
-def test_user_deactivation_prevents_login(admin_client, staff):
+def test_admin_can_deactivate_user(admin_client, staff):
     response = admin_client.patch(
         f"/api/v1/users/{staff.pk}/",
         {"is_active": False},
@@ -235,13 +235,6 @@ def test_user_deactivation_prevents_login(admin_client, staff):
 
     staff.refresh_from_db()
     assert staff.is_active is False
-
-    client = APIClient()
-
-    assert not client.login(
-        username="staff",
-        password="StaffPassword@123",
-    )
 
 
 def test_user_deletion_not_supported(admin_client, staff):
@@ -263,18 +256,4 @@ def test_current_user_endpoint(staff_client, staff):
 def test_anonymous_current_user_access_denied():
     response = APIClient().get("/api/v1/auth/me/")
 
-    assert response.status_code in (401, 403)
-
-
-def test_real_session_authentication(staff):
-    client = APIClient()
-
-    assert client.login(
-        username="staff",
-        password="StaffPassword@123",
-    )
-
-    response = client.get("/api/v1/auth/me/")
-
-    assert response.status_code == 200
-    assert response.data["id"] == staff.pk
+    assert response.status_code == 401

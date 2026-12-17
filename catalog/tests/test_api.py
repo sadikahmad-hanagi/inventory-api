@@ -64,7 +64,7 @@ def product_data(category):
 def test_anonymous_access_denied():
     response = APIClient().get("/api/v1/products/")
 
-    assert response.status_code in (401, 403)
+    assert response.status_code == 401
 
 
 def test_staff_can_read_products(staff_client, product):
