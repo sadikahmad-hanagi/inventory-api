@@ -27,7 +27,7 @@ def _get_locked_stock(product, warehouse):
     stock, _ = StockLevel.objects.select_for_update().get_or_create(
         product=product,
         warehouse=warehouse,
-        defaults={"quantity: 0"},
+        defaults={"quantity": 0},
     )
 
     return stock
