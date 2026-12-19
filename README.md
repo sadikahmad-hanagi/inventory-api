@@ -416,3 +416,107 @@ Run the automated test suite:
 
 
 pytest -q
+
+## Inventory Operations
+
+Inventory changes are performed through dedicated operation endpoints rather than direct stock balance updates.
+
+### Inventory Endpoints
+
+| Method | Endpoint | Required Role |
+|---|---|---|
+| POST | `/api/v1/stock/receive/` | ADMIN, STAFF |
+| POST | `/api/v1/stock/issue/` | ADMIN, STAFF |
+| POST | `/api/v1/stock/adjust/` | ADMIN |
+| POST | `/api/v1/stock/transfer/` | ADMIN, STAFF |
+| GET | `/api/v1/stock-levels/` | ADMIN, STAFF |
+| GET | `/api/v1/stock-levels/{id}/` | ADMIN, STAFF |
+| GET | `/api/v1/movements/` | ADMIN, STAFF |
+| GET | `/api/v1/movements/{id}/` | ADMIN, STAFF |
+
+All inventory endpoints require JWT authentication.
+
+### Operation Inputs
+
+- Receive: product, warehouse, quantity.
+- Issue: product, warehouse, quantity.
+- Adjust: product, warehouse, counted_quantity.
+- Transfer: product, source_warehouse, destination_warehouse, quantity.
+
+All operations accept optional reference and note fields. The authenticated user is automatically recorded as performed_by.
+
+Receipt, issue and transfer quantities must be positive integers. Adjustment accepts the actual counted quantity, including zero.
+
+### Example Receipt
+
+POST `/api/v1/stock/receive/`
+
+Authorization: Bearer ACCESS_TOKEN
+
+Request body:
+
+```json
+{
+    "product": 1,
+    "warehouse": 1,
+    "quantity": 100,
+    "reference": "INV-001"
+}
+```
+
+Successful operations return HTTP 201 with the resulting movement record. Transfers return two movement records sharing a transfer UUID.
+
+### Response Status Codes
+
+- 201: Stock operation completed successfully.
+- 400: Invalid input or invalid stock operation.
+- 401: Missing or invalid authentication.
+- 403: Insufficient role permissions.
+- 409: Insufficient available stock.
+
+### Inventory Queries
+
+Stock levels support filtering by product and warehouse.
+
+Movements support filtering by product, warehouse and movement_type.
+
+Both resources use page-number pagination. Movement history is ordered by creation time and ID, with recent records first.
+
+### Transaction and Consistency Guarantees
+
+Inventory business logic is implemented in `inventory/services.py`.
+
+- Stock updates and movement creation execute within atomic database transactions.
+- PostgreSQL row-level locking protects stock balances against concurrent read-modify-write operations.
+- The product-warehouse uniqueness constraint and Django's get_or_create handle first-time stock creation.
+- Transfers acquire stock locks in ascending warehouse ID order to reduce deadlock risk.
+- Both transfer movements share a UUID.
+- Failed transfers roll back both stock updates and movement records.
+- Supported operations prevent negative stock and reject quantities exceeding the database integer limit.
+- Stock levels and movement history are read-only through their direct resource APIs.
+- Movement history is append-only through supported application interfaces.
+
+### Known Limitations
+
+- Inventory consistency depends on stock changes passing through the supported service functions.
+- Direct database or ORM modifications can bypass application-level guarantees.
+- Repeated valid requests are treated as separate stock operations; idempotency keys are not implemented.
+- Consistent lock ordering reduces deadlock risk but does not eliminate every possible database deadlock.
+- Concurrent product deactivation is not independently serialized with stock operations.
+- Concurrency guarantees rely on PostgreSQL transaction and row-locking behavior.
+
+### Inventory Testing
+
+Run the inventory operation tests:
+
+```bash
+pytest -q inventory/tests/test_operations.py
+```
+
+Run the complete regression suite:
+
+```bash
+pytest -q
+```
+
+The inventory tests cover stock operations, validation, ledger consistency, permissions, transfer rollback and concurrent stock issues.
