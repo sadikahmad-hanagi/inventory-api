@@ -1,15 +1,140 @@
-from rest_framework import viewsets
+from rest_framework import status, viewsets
+from rest_framework.generics import GenericAPIView
+from rest_framework.response import Response
 
-from accounts.permissions import IsAdminOrReadOnly
+from accounts.permissions import (
+    IsAdminRole,
+    IsAdminOrReadOnly,
+    IsAdminOrStaff,
+)
 from core.mixins import ProtectedDeleteMixin
 
-from .models import Warehouse
-from .serializers import WarehouseSerializer
+from .models import Warehouse, StockLevel, StockMovement
+from .serializers import (
+    WarehouseSerializer,
+    StockOperationSerializer,
+    StockAdjustmentSerializer,
+    StockTransferSerializer,
+    StockLevelSerializer,
+    StockMovementSerializer,
+)
+from .services import (
+    receive_stock,
+    issue_stock,
+    adjust_stock,
+    transfer_stock,
+)
 
 
 class WarehouseViewSet(ProtectedDeleteMixin, viewsets.ModelViewSet):
-    queryset = Warehouse.objects.order_by("name")
+    queryset = Warehouse.objects.order_by("id")
     serializer_class = WarehouseSerializer
     permission_classes = [IsAdminOrReadOnly]
     search_fields = ["name", "location"]
-    ordering_fields = ["name"]
+    ordering_fields = ["name", "id"]
+
+
+class ReceiveStockView(GenericAPIView):
+    serializer_class = StockOperationSerializer
+    permission_classes = [IsAdminOrStaff]
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        movement = receive_stock(
+            **serializer.validated_data,
+            performed_by=request.user,
+        )
+
+        return Response(
+            StockMovementSerializer(movement).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class IssueStockView(GenericAPIView):
+    serializer_class = StockOperationSerializer
+    permission_classes = [IsAdminOrStaff]
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        movement = issue_stock(
+            **serializer.validated_data,
+            performed_by=request.user,
+        )
+
+        return Response(
+            StockMovementSerializer(movement).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class AdjustStockView(GenericAPIView):
+    serializer_class = StockAdjustmentSerializer
+    permission_classes = [IsAdminRole]
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        movement = adjust_stock(
+            **serializer.validated_data,
+            performed_by=request.user,
+        )
+
+        return Response(
+            StockMovementSerializer(movement).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class TransferStockView(GenericAPIView):
+    serializer_class = StockTransferSerializer
+    permission_classes = [IsAdminOrStaff]
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        outgoing, incoming = transfer_stock(
+            **serializer.validated_data,
+            performed_by=request.user,
+        )
+
+        return Response(
+            StockMovementSerializer(
+                [outgoing, incoming],
+                many=True,
+            ).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class StockLevelViewSet(viewsets.ReadOnlyModelViewSet):
+    queryset = StockLevel.objects.select_related(
+        "product",
+        "warehouse",
+    ).order_by("id")
+
+    serializer_class = StockLevelSerializer
+    permission_classes = [IsAdminOrStaff]
+    filterset_fields = ["product", "warehouse"]
+
+
+class StockMovementViewSet(viewsets.ReadOnlyModelViewSet):
+    queryset = StockMovement.objects.select_related(
+        "product",
+        "warehouse",
+        "performed_by",
+    ).order_by("-created_at", "-id")
+
+    serializer_class = StockMovementSerializer
+    permission_classes = [IsAdminOrStaff]
+    filterset_fields = [
+        "product",
+        "warehouse",
+        "movement_type",
+    ]

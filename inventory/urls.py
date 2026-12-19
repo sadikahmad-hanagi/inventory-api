@@ -1,11 +1,42 @@
+from django.urls import path
 from rest_framework.routers import SimpleRouter
 
-from inventory.views import (
+from .views import (
     WarehouseViewSet,
+    ReceiveStockView,
+    IssueStockView,
+    AdjustStockView,
+    TransferStockView,
+    StockLevelViewSet,
+    StockMovementViewSet,
 )
 
 router = SimpleRouter()
 
 router.register("warehouses", WarehouseViewSet)
+router.register("stock-levels", StockLevelViewSet)
+router.register("movements", StockMovementViewSet)
 
-urlpatterns = router.urls
+
+urlpatterns = [
+    path(
+        "stock/receive/",
+        ReceiveStockView.as_view(),
+        name="stock-receive",
+    ),
+    path(
+        "stock/issue/",
+        IssueStockView.as_view(),
+        name="stock-issue",
+    ),
+    path(
+        "stock/adjust/",
+        AdjustStockView.as_view(),
+        name="stock-adjust",
+    ),
+    path(
+        "stock/transfer/",
+        TransferStockView.as_view(),
+        name="stock-transfer",
+    ),
+] + router.urls
