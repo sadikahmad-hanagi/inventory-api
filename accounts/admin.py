@@ -1,5 +1,16 @@
 from django.contrib import admin
-from accounts.models import User
+from django.contrib.auth.admin import UserAdmin
 
-# Register your models here.
-admin.site.register(User)
+from .models import User
+
+
+@admin.register(User)
+class CustomUserAdmin(UserAdmin):
+    fieldsets = UserAdmin.fieldsets + (("Application Role", {"fields": ("role",)}),)
+
+    add_fieldsets = UserAdmin.add_fieldsets + (
+        ("Application Role", {"fields": ("role",)}),
+    )
+
+    list_display = UserAdmin.list_display + ("role",)
+    list_filter = UserAdmin.list_filter + ("role",)
