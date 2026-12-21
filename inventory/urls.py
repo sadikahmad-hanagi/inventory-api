@@ -9,6 +9,7 @@ from .views import (
     TransferStockView,
     StockLevelViewSet,
     StockMovementViewSet,
+    LowStockReportView,
 )
 
 router = SimpleRouter()
@@ -38,5 +39,10 @@ urlpatterns = [
         "stock/transfer/",
         TransferStockView.as_view(),
         name="stock-transfer",
+    ),
+    path(
+        "reports/low-stock/",
+        LowStockReportView.as_view(),
+        name="low-stock-report",
     ),
 ] + router.urls

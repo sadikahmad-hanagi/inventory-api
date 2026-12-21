@@ -1,5 +1,6 @@
+from django.db.models import F
 from rest_framework import status, viewsets
-from rest_framework.generics import GenericAPIView
+from rest_framework.generics import GenericAPIView, ListAPIView
 from rest_framework.response import Response
 
 from accounts.permissions import (
@@ -17,6 +18,7 @@ from .serializers import (
     StockTransferSerializer,
     StockLevelSerializer,
     StockMovementSerializer,
+    LowStockSerializer,
 )
 from .services import (
     receive_stock,
@@ -138,3 +140,21 @@ class StockMovementViewSet(viewsets.ReadOnlyModelViewSet):
         "warehouse",
         "movement_type",
     ]
+
+
+class LowStockReportView(ListAPIView):
+    queryset = (
+        StockLevel.objects.select_related(
+            "product",
+            "warehouse",
+        )
+        .filter(
+            product__is_active=True,
+            quantity__lte=F("product__reorder_level"),
+        )
+        .order_by("id")
+    )
+
+    serializer_class = LowStockSerializer
+    permission_classes = [IsAdminOrStaff]
+    filterset_fields = ["warehouse"]

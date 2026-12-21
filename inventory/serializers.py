@@ -114,3 +114,35 @@ class StockMovementSerializer(serializers.ModelSerializer):
             "created_at",
         )
         read_only_fields = fields
+
+
+class LowStockSerializer(serializers.ModelSerializer):
+    product_name = serializers.CharField(
+        source="product.name",
+        read_only=True,
+    )
+    sku = serializers.CharField(
+        source="product.sku",
+        read_only=True,
+    )
+    warehouse_name = serializers.CharField(
+        source="warehouse.name",
+        read_only=True,
+    )
+    reorder_level = serializers.IntegerField(
+        source="product.reorder_level",
+        read_only=True,
+    )
+
+    class Meta:
+        model = StockLevel
+        fields = (
+            "product",
+            "product_name",
+            "sku",
+            "warehouse",
+            "warehouse_name",
+            "quantity",
+            "reorder_level",
+        )
+        read_only_fields = fields
