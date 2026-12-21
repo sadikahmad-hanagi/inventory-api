@@ -1,4 +1,68 @@
-#Inventory API
+# Inventory Management REST API
+
+A backend API for managing inventory across multiple warehouses. It maintains current stock balances and a movement ledger, with transactional stock operations, role-based access and warehouse-level low-stock reporting.
+
+## Features
+
+- Product, category, supplier and warehouse management.
+- JWT authentication, refresh rotation, logout and password changes.
+- Administrator and staff roles.
+- Stock receipts, issues, adjustments and transfers.
+- Atomic stock updates, row-level locking and movement history.
+- Low-stock reporting, filtering, searching and pagination.
+- Swagger UI, OpenAPI schema and database health check.
+
+## Technology stack
+
+Python 3.13.3, Django 6.1.4, Django REST Framework 3.18.3, PostgreSQL, psycopg, Simple JWT, drf-spectacular, django-filter, django-environ, pytest and pytest-django. Exact dependency versions are pinned in `requirements.txt`.
+
+## Local setup
+
+Install Python and PostgreSQL, then run:
+
+```bash
+git clone https://github.com/sadikahmad-hanagi/inventory-api.git
+cd inventory-api
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+cp .env.example .env
+```
+
+Create a PostgreSQL database and a login role with access to it. For local testing, the role also needs permission to create the test database (CREATEDB). Edit `.env` with your own values:
+
+```dotenv
+SECRET_KEY=replace-with-a-private-random-key
+DEBUG=True
+ALLOWED_HOSTS=localhost,127.0.0.1
+DATABASE_URL=postgres://user:password@localhost:5432/dbname
+```
+
+Never commit `.env`. The example values are placeholders, not production credentials.
+
+```bash
+python manage.py migrate
+python manage.py createsuperuser
+python manage.py runserver
+```
+
+Local interfaces:
+
+- Swagger UI: http://127.0.0.1:8000/api/docs/
+- OpenAPI schema: http://127.0.0.1:8000/api/schema/
+- Django Admin: http://127.0.0.1:8000/admin/
+
+## Application architecture
+
+```text
+config/       Settings and root URL routing
+accounts/     Users, authentication and permissions
+catalog/      Products, categories and suppliers
+inventory/    Warehouses, stock, movements and reports
+core/         Shared models, health check and API utilities
+```
+
+Requests pass through DRF authentication, permissions and serializer validation. Inventory operation views call `inventory/services.py`, which updates stock and creates movement records using Django ORM transactions. PostgreSQL enforces database constraints. Read-only views retrieve balances, movements and reports without modifying inventory.
 
 ## Database Architecture
 
@@ -178,67 +242,9 @@ An abstract TimeStampedModel provides reusable created_at
 and updated_at fields for applicable models without creating
 a separate database table.
 
-## Django Administration
-
-Django Admin supports catalog and warehouse management.
-
-StockLevel and StockMovement are read-only through the
-administration interface, preventing independent manual
-changes to inventory balances and movement history.
-
-Related-object queries are optimized using list_select_related.
-
-## Automated Testing
-
-The project uses pytest and pytest-django with PostgreSQL.
-
-The model test suite covers:
-
-- Model creation and persistence.
-- Database uniqueness and check constraints.
-- SKU normalization.
-- Monetary validation and boundary values.
-- Timestamp behavior.
-- Multi-warehouse inventory relationships.
-- Stock movement types and quantity signs.
-- Transfer identifier requirements.
-- Relationship deletion protection.
-
-Run the complete test suite:
-
-```bash
-pytest -q
-```
-
-## Current Limitations and Planned Work
-
-The current database layer enforces row-level integrity
-but does not yet implement complete inventory operations.
-
-The following functionality is reserved for subsequent stages:
-
-- Transactional inventory service layer.
-- Atomic stock receipts, issues, adjustments, and transfers.
-- Concurrent stock update protection.
-- Stock balance and movement ledger synchronization.
-- Transfer pair consistency enforcement.
-- REST API endpoints.
-- API authentication and role-based authorization.
-
-Stock movement immutability is currently enforced through
-Django Admin restrictions, not database-level append-only
-permissions or triggers.
-
-Django model save methods and automatic update timestamps
-can be bypassed by bulk updates and direct SQL.
-
-Python SKU normalization removes surrounding whitespace,
-while PostgreSQL's Trim-based constraint primarily checks
-ordinary spaces.
-
 ## REST API
 
-The application exposes versioned REST endpoints under `/api/v1/` using Django REST Framework.
+Business endpoints are versioned under `/api/v1/`.
 
 ### Master Data Endpoints
 
@@ -260,14 +266,6 @@ The application exposes versioned REST endpoints under `/api/v1/` using Django R
 | `/api/v1/users/` | GET, POST |
 | `/api/v1/users/{id}/` | GET, PUT, PATCH |
 | `/api/v1/auth/me/` | GET |
-
-### Role-Based Access Control
-
-- ADMIN: Read and manage master data and user accounts.
-- STAFF: Read master data and retrieve their own account information.
-- Anonymous users: No access to business endpoints.
-- Both authenticated roles can access the current-user endpoint.
-- Application roles are independent of Django framework privileges.
 
 ### Validation and Data Integrity
 
@@ -379,44 +377,6 @@ Clients must log in again after a successful password change.
 | 403 | Insufficient permissions |
 | 429 | Request rate exceeded |
 
-### Known Security Limitations
-
-- Logout does not immediately revoke previously issued access tokens.
-- Simple JWT 5.5.1 may accept an otherwise valid refresh token issued before a password change, but the resulting access token cannot authenticate.
-- DRF throttling provides basic request-rate control, not comprehensive brute-force or DDoS protection.
-- HTTPS is required for secure token transmission in production.
-
-Expired outstanding and blacklisted token records can be removed periodically using:
-
-```bash
-python manage.py flushexpiredtokens
-```
-
-### Testing
-
-Authentication and security behavior are tested using pytest and DRF APIClient with actual JWTs.
-
-Run authentication tests:
-
-```bash
-pytest -q accounts/test_auth.py
-```
-
-Run the complete regression suite:
-
-```bash
-pytest -q
-```
-
-### API Testing
-
-The project uses pytest, pytest-django and DRF APIClient to test API behavior, business validation, access control, password handling and database integrity.
-
-Run the automated test suite:
-
-
-pytest -q
-
 ## Inventory Operations
 
 Inventory changes are performed through dedicated operation endpoints rather than direct stock balance updates.
@@ -496,27 +456,101 @@ Inventory business logic is implemented in `inventory/services.py`.
 - Stock levels and movement history are read-only through their direct resource APIs.
 - Movement history is append-only through supported application interfaces.
 
-### Known Limitations
+## Low-stock reporting
 
-- Inventory consistency depends on stock changes passing through the supported service functions.
-- Direct database or ORM modifications can bypass application-level guarantees.
-- Repeated valid requests are treated as separate stock operations; idempotency keys are not implemented.
-- Consistent lock ordering reduces deadlock risk but does not eliminate every possible database deadlock.
-- Concurrent product deactivation is not independently serialized with stock operations.
-- Concurrency guarantees rely on PostgreSQL transaction and row-locking behavior.
+`GET /api/v1/reports/low-stock/` is available to ADMIN and STAFF. It returns existing warehouse stock records for active products whose quantity is less than or equal to the product reorder level, including zero balances. The comparison runs in the database using a Django `F` expression. Results contain product ID, name, SKU, warehouse ID, name, quantity and reorder level. Standard pagination applies.
 
-### Inventory Testing
+Filter by warehouse: `/api/v1/reports/low-stock/?warehouse=1`.
 
-Run the inventory operation tests:
+Products without a stock record in a warehouse are not included.
 
-```bash
-pytest -q inventory/tests/test_operations.py
-```
+## Role-based access
 
-Run the complete regression suite:
+| Capability | ADMIN | STAFF |
+|---|---|---|
+| Read master data | Yes | Yes |
+| Manage master data | Yes | No |
+| Manage user accounts | Yes | No |
+| Read own profile / change own password | Yes | Yes |
+| Receive, issue and transfer stock | Yes | Yes |
+| Adjust stock | Yes | No |
+| Read balances, movements and low-stock report | Yes | Yes |
+
+Anonymous users cannot access business endpoints. Token acquisition, refresh, logout, API documentation and the database health check are exposed without requiring an access token; token operations still validate the submitted credentials or tokens. Application roles are separate from Django Admin privileges.
+
+## Example inventory workflow
+
+In Swagger UI, obtain tokens through the login endpoint and enter the access token in Authorize. As an ADMIN, create a category, product (reorder level 10) and two warehouses. Substitute the actual IDs in the following example, which assumes fresh stock records.
+
+| Operation | Request body | Expected balance (source, destination) |
+|---|---|---|
+| Receive | `{"product":1,"warehouse":1,"quantity":100}` | 100, no record |
+| Issue | `{"product":1,"warehouse":1,"quantity":20}` | 80, no record |
+| Transfer | `{"product":1,"source_warehouse":1,"destination_warehouse":2,"quantity":30}` | 50, 30 |
+| Adjust | `{"product":1,"warehouse":1,"counted_quantity":10}` | 10, 30 |
+
+Use the operation endpoints listed above. Retrieve stock levels and movements to verify balances and the five movement records (including the two linked transfer movements). The source warehouse should appear in the low-stock report. These are illustrative expected results, not recorded production activity.
+
+## Django Administration
+
+Django Admin supports user, catalog and warehouse management. User management extends Django's `UserAdmin` with the application role field. Stock levels and movements are read-only through Admin. Related-object queries use `list_select_related` where applicable.
+
+## Testing and verification
+
+The test suite uses PostgreSQL, pytest-django and DRF APIClient. It covers database constraints, CRUD, permissions, JWT authentication, password handling, stock validation, ledger consistency, transfer rollback, concurrent stock issues and low-stock reporting.
 
 ```bash
 pytest -q
+python manage.py check
+python manage.py makemigrations --check --dry-run
+python -m pip check
+python manage.py spectacular --file /tmp/inventory-schema.yaml --validate --fail-on-warn
+python manage.py check --deploy
 ```
 
-The inventory tests cover stock operations, validation, ledger consistency, permissions, transfer rollback and concurrent stock issues.
+### Final verification results
+
+- Automated tests: **142 passed in 53.68s**.
+- Django system check: No issues.
+- Migration check: No changes detected.
+- Dependency check: No broken requirements.
+- OpenAPI schema validation: Zero warnings and errors.
+- Deployment check: One error and five warnings, documented under production deployment requirements.
+
+## Known limitations
+
+- Repeated valid requests are separate operations; idempotency keys are not implemented.
+- Privileged ORM or SQL writes can bypass service guarantees and ledger immutability. Bulk updates can bypass model save methods and automatic timestamps.
+- Concurrent product deactivation is not serialized with stock operations.
+- Consistent lock ordering reduces but does not eliminate deadlocks. Concurrency guarantees rely on PostgreSQL.
+- Concurrent master-data uniqueness conflicts are not translated into friendly API errors; database constraints still enforce uniqueness.
+- Python SKU normalization removes surrounding whitespace; the database Trim constraint primarily checks ordinary spaces.
+- Logout does not immediately revoke issued access tokens. Simple JWT 5.5.1 may accept an old refresh token after a password change, but the resulting access token cannot authenticate.
+- Login throttling is basic rate control, not comprehensive brute-force or DDoS protection.
+- Low-stock reporting covers existing stock records only.
+- Quantities are integers and monetary values assume a single currency.
+
+## Production deployment requirements
+
+Deployment is a separate step. Configure a private production secret key, PostgreSQL credentials, allowed hosts and `DEBUG=False`. Run migrations, create a superuser, configure static file serving for Admin and Swagger, and use a production WSGI server with `config.wsgi.application` instead of `runserver`.
+
+The current local configuration intentionally retains development settings. Before production, address all six findings from `check --deploy`:
+
+| Finding | Required action |
+|---|---|
+| mail.E001 | Replace the console email backend with a production-appropriate backend |
+| security.W004 | Configure HSTS after verifying HTTPS |
+| security.W008 | Enforce HTTPS at Django or the reverse proxy |
+| security.W012 | Enable secure session cookies |
+| security.W016 | Enable secure CSRF cookies |
+| security.W018 | Disable DEBUG |
+
+Configure trusted proxy settings only as appropriate to the hosting environment. Re-run deployment checks and verify the public health endpoint, authentication and static assets after deployment.
+
+Periodically remove expired JWT blacklist and outstanding-token records:
+
+```bash
+python manage.py flushexpiredtokens
+```
+
+Passing local tests and dependency consistency checks does not establish production readiness or absence of security vulnerabilities.
