@@ -3,11 +3,14 @@ from rest_framework import status, viewsets
 from rest_framework.generics import GenericAPIView, ListAPIView
 from rest_framework.response import Response
 
+from drf_spectacular.utils import extend_schema
+
 from accounts.permissions import (
     IsAdminRole,
     IsAdminOrReadOnly,
     IsAdminOrStaff,
 )
+
 from core.mixins import ProtectedDeleteMixin
 
 from .models import Warehouse, StockLevel, StockMovement
@@ -20,6 +23,7 @@ from .serializers import (
     StockMovementSerializer,
     LowStockSerializer,
 )
+
 from .services import (
     receive_stock,
     issue_stock,
@@ -40,6 +44,14 @@ class ReceiveStockView(GenericAPIView):
     serializer_class = StockOperationSerializer
     permission_classes = [IsAdminOrStaff]
 
+    @extend_schema(
+        responses={
+            201: StockMovementSerializer,
+            400: None,
+            401: None,
+            403: None,
+        }
+    )
     def post(self, request):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -59,6 +71,15 @@ class IssueStockView(GenericAPIView):
     serializer_class = StockOperationSerializer
     permission_classes = [IsAdminOrStaff]
 
+    @extend_schema(
+        responses={
+            201: StockMovementSerializer,
+            400: None,
+            401: None,
+            403: None,
+            409: None,
+        }
+    )
     def post(self, request):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -78,6 +99,14 @@ class AdjustStockView(GenericAPIView):
     serializer_class = StockAdjustmentSerializer
     permission_classes = [IsAdminRole]
 
+    @extend_schema(
+        responses={
+            201: StockMovementSerializer,
+            400: None,
+            401: None,
+            403: None,
+        }
+    )
     def post(self, request):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -94,9 +123,20 @@ class AdjustStockView(GenericAPIView):
 
 
 class TransferStockView(GenericAPIView):
+    queryset = StockMovement.objects.none()
     serializer_class = StockTransferSerializer
     permission_classes = [IsAdminOrStaff]
 
+    @extend_schema(
+        description="Returns two movements sharing a transfer UUID.",
+        responses={
+            201: StockMovementSerializer(many=True),
+            400: None,
+            401: None,
+            403: None,
+            409: None,
+        },
+    )
     def post(self, request):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)

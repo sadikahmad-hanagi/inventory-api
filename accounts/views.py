@@ -1,7 +1,9 @@
-from rest_framework import generics, mixins, viewsets
+from rest_framework import generics, mixins, viewsets, serializers
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+
+from drf_spectacular.utils import extend_schema, inline_serializer
 
 from .models import User
 from .permissions import IsAdminRole
@@ -42,6 +44,18 @@ class ChangePasswordView(generics.GenericAPIView):
     serializer_class = ChangePasswordSerializer
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(
+        responses={
+            200: inline_serializer(
+                name="ChangePasswordResponse",
+                fields={
+                    "detail": serializers.CharField(),
+                },
+            ),
+            400: None,
+            401: None,
+        }
+    )
     def post(self, request):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)

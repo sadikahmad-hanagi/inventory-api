@@ -159,3 +159,18 @@ SIMPLE_JWT = {
     "BLACKLIST_AFTER_ROTATION": True,
     "CHECK_REVOKE_TOKEN": True,
 }
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Inventory Management API",
+    "DESCRIPTION": (
+        "REST API for managing products, suppliers, warehouses, "
+        "inventory operations, stock movement history, "
+        "and low-stock reporting. "
+        "Protected endpoints require JWT authentication."
+    ),
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+    "SERVE_PERMISSIONS": [
+        "rest_framework.permissions.AllowAny",
+    ],
+}
